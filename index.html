@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>星穹守望：十二星座防御战</title>
+    <style>
+        :root {
+            --bg: #0b0f19;
+            --text: #e2e8f0;
+            --primary: #8b5cf6;
+        }
+        body {
+            margin: 0; padding: 0; background: var(--bg); color: var(--text);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh;
+        }
+        #app {
+            width: 400px; height: 700px; position: relative;
+            border: 2px solid #1e293b; border-radius: 12px; overflow: hidden;
+            box-shadow: 0 0 30px rgba(139, 92, 246, 0.3);
+            background: radial-gradient(circle at top, #1e1b4b, #000000);
+        }
+        
+        /* 界面切换 */
+        .screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; transition: opacity 0.5s;
+        }
+        .hidden { opacity: 0; pointer-events: none; }
+
+        /* 开始/图鉴界面 */
+        #intro-screen { background: rgba(11, 15, 25, 0.95); z-index: 10; padding: 20px; box-sizing: border-box; }
+        .intro-title { text-align: center; color: #a78bfa; margin-top: 5px; text-shadow: 0 0 10px #a78bfa; margin-bottom: 5px;}
+        .subtitle { font-size: 12px; text-align: center; margin: 0; color: #94a3b8; }
+        
+        .zodiac-list {
+            flex: 1; overflow-y: auto; margin: 15px 0; padding-right: 5px;
+        }
+        
+        /* 组合技介绍面板 */
+        .combo-guide {
+            background: rgba(139, 92, 246, 0.15); border: 1px solid #8b5cf6;
+            border-radius: 8px; padding: 12px; margin-bottom: 15px; font-size: 13px;
+        }
+        .combo-guide h3 { margin: 0 0 8px 0; color: #d8b4fe; text-align: center; font-size: 15px; }
+        .combo-guide p { margin: 0 0 8px 0; color: #e2e8f0; text-align: center; }
+        .combo-item { margin-bottom: 8px; border-bottom: 1px dashed #475569; padding-bottom: 6px; }
+        .combo-item:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .combo-item b { color: #fbbf24; }
+
+        .zodiac-card {
+            background: #1e293b; border-left: 4px solid var(--primary);
+            margin-bottom: 10px; padding: 10px; border-radius: 4px; font-size: 13px;
+        }
+        .zodiac-card h3 { margin: 0 0 5px 0; color: #fbbf24; }
+        
+        .btn-start {
+            background: linear-gradient(45deg, #8b5cf6, #ec4899); color: white;
+            border: none; padding: 15px; font-size: 18px; font-weight: bold;
+            border-radius: 8px; cursor: pointer; transition: transform 0.2s; flex-shrink: 0;
+        }
+        .btn-start:hover { transform: scale(1.05); }
+
+        /* 游戏界面 */
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; pointer-events: none;
+            display: flex; justify-content: space-between; padding: 10px; box-sizing: border-box;
+            font-weight: bold; text-shadow: 1px 1px 2px black; z-index: 5;
+        }
+        #canvas { display: block; cursor: crosshair; }
+        
+        /* 底部塔防选择栏 */
+        #tower-shop {
+            position: absolute; bottom: 0; width: 100%; height: 100px;
+            background: rgba(15, 23, 42, 0.9); border-top: 1px solid #334155;
+            display: flex; overflow-x: auto; padding: 10px; box-sizing: border-box; gap: 10px;
+            z-index: 5; align-items: center;
+        }
+        .tower-btn {
+            min-width: 60px; height: 75px; background: #1e293b; border: 2px solid transparent;
+            border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            cursor: pointer; font-size: 12px; color: white; transition: 0.2s; position: relative;
+        }
+        .tower-btn.selected { border-color: #fbbf24; background: #334155; transform: translateY(-5px); box-shadow: 0 0 10px #fbbf24; }
+        .tower-icon { font-size: 24px; margin-bottom: 5px; }
+        .tower-cost { color: #fbbf24; font-weight: bold; }
+
+        /* 结算界面 */
+        #game-over {
+            justify-content: center; align-items: center; background: rgba(0,0,0,0.8); z-index: 20;
+        }
+        #game-over h1 { color: #ef4444; text-shadow: 0 0 20px #ef4444; }
+        
+        /* 滚动条美化 */
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <!-- 图鉴与开始界面 -->
+    <div id="intro-screen" class="screen">
+        <h2 class="intro-title">✨ 星穹守望 ✨</h2>
+        <p class="subtitle">建造并连结星座能量塔！(游戏中可随时覆盖替换已有的塔)</p>
+        
+        <div class="zodiac-list" id="zodiac-encyclopedia">
+            <!-- 组合技详细介绍区 -->
+            <div class="combo-guide">
+                <h3>🌌 星轨组合技 (核心机制) 🌌</h3>
+                <p style="font-size: 12px;">将特定的三个星座布置在<b>相邻(上下左右)</b>的格子上，即可连结星轨，触发逆转局势的全场增益效果！</p>
+                <div class="combo-item">
+                    ⚔️ <b>强攻星轨</b> [ 狮子♌ + 射手♐ + 白羊♈ ]<br>
+                    <span style="color:#fca5a5;">效果：全场所有星座塔攻击速度大幅翻倍！</span>
+                </div>
+                <div class="combo-item">
+                    🛡️ <b>绝对防御</b> [ 金牛♉ + 巨蟹♋ + 摩羯♑ ]<br>
+                    <span style="color:#93c5fd;">效果：星穹基地形成叹息之墙，免疫漏掉陨石造成的伤害。</span>
+                </div>
+                <div class="combo-item">
+                    💰 <b>星尘爆发</b> [ 处女♍ + 天秤♎ + 双子♊ ]<br>
+                    <span style="color:#86efac;">效果：处女座提纯效率飙升，产出星尘币的速度提升三倍！</span>
+                </div>
+            </div>
+            
+            <h4 style="text-align: center; color: #94a3b8; margin: 10px 0 5px 0;">— 十二星座基础图鉴 —</h4>
+            <!-- JS 动态注入单体星座介绍 -->
+        </div>
+        <button class="btn-start" onclick="startGame()">点燃星火 (开始游戏)</button>
+    </div>
+
+    <!-- 游戏主界面 -->
+    <div id="game-screen" class="screen hidden">
+        <div id="ui-layer">
+            <div>💖 能量: <span id="hp-display">100</span>%</div>
+            <div>🌟 星尘: <span id="coin-display">150</span></div>
+            <div>⏳ 第 <span id="wave-ui-display">1</span> 波</div>
+        </div>
+        <canvas id="canvas" width="400" height="600"></canvas>
+        <div id="tower-shop"></div>
+    </div>
+
+    <!-- 结算界面 -->
+    <div id="game-over" class="screen hidden">
+        <h1>星光熄灭</h1>
+        <p>生存波数: <span id="wave-display">0</span></p>
+        <button class="btn-start" onclick="location.reload()">再次守护</button>
+    </div>
+</div>
+
+<script>
+/** ==============================
+ *  1. 核心数据：十二星座设定
+ *  ============================== */
+const ZODIACS = [
+    { id: 0, name: "白羊座", icon: "♈", cost: 30, color: "#ef4444", element: "fire", type: "shooter",
+      trait: "勇猛直爽，极致单体输出。", skill: "【冲锋棱镜】极速直线激光穿透陨石。" },
+    { id: 1, name: "狮子座", icon: "♌", cost: 80, color: "#f59e0b", element: "fire", type: "aoe",
+      trait: "狮心威严，清场神器。", skill: "【太阳核心】周期爆发全屏日光，大范围清怪。" },
+    { id: 2, name: "射手座", icon: "♐", cost: 50, color: "#f97316", element: "fire", type: "homing",
+      trait: "向往自由，精准打击。", skill: "【流星守护者】发射追踪星矢锁定敌人。" },
+    
+    { id: 3, name: "巨蟹座", icon: "♋", cost: 40, color: "#3b82f6", element: "water", type: "shield",
+      trait: "守护家园，防线核心。", skill: "【潮汐护盾】为基地提供持续星穹护盾回血。" },
+    { id: 4, name: "天蝎座", icon: "♏", cost: 45, color: "#8b5cf6", element: "water", type: "poison",
+      trait: "冷酷记仇，有来无回。", skill: "【剧毒星轨】在所在列留下腐蚀减速轨迹。" },
+    { id: 5, name: "双鱼座", icon: "♓", cost: 60, color: "#06b6d4", element: "water", type: "blackhole",
+      trait: "包容吞噬，化敌为能。", skill: "【星云漩涡】吸附周围陨石并持续撕碎。" },
+    
+    { id: 6, name: "金牛座", icon: "♉", cost: 50, color: "#22c55e", element: "earth", type: "wall",
+      trait: "固执坚韧，不可撼动。", skill: "【大地壁垒】巨型肉盾，阻挡并弹开陨石。" },
+    { id: 7, name: "处女座", icon: "♍", cost: 40, color: "#84cc16", element: "earth", type: "eco",
+      trait: "追求完美，变废为宝。", skill: "【精密校准阵】定期净化产出星尘币。" },
+    { id: 8, name: "摩羯座", icon: "♑", cost: 65, color: "#14b8a6", element: "earth", type: "slow",
+      trait: "耐心野心，稳定控场。", skill: "【永恒基石】全局大幅降低陨石移速。" },
+    
+    { id: 9, name: "双子座", icon: "♊", cost: 70, color: "#a8a29e", element: "air", type: "copy",
+      trait: "机智多变，战术灵活。", skill: "【镜像分身】放置时随机复制相邻的一个塔。" },
+    { id: 10, name: "天秤座", icon: "♎", cost: 55, color: "#cbd5e1", element: "air", type: "balance",
+      trait: "崇尚和谐，掌控节奏。", skill: "【平衡天平】强制平衡全场陨石速度为最慢者。" },
+    { id: 11, name: "水瓶座", icon: "♒", cost: 60, color: "#60a5fa", element: "air", type: "push",
+      trait: "打破常规，出其不意。", skill: "【时空乱流】周期将周围的陨石向上推开。" }
+];
+
+/** ==============================
+ *  2. 游戏状态与初始化
+ *  ============================== */
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let gameState = 'intro'; // intro, playing, gameover
+let coins = 150;
+let hp = 100;
+let wave = 1;
+let frameCount = 0;
+
+// 4x4 网格配置
+const GRID_ROWS = 4;
+const GRID_COLS = 4;
+const CELL_SIZE = 100;
+const GRID_OFFSET_Y = 200; 
+let grid = Array.from({length: GRID_ROWS}, () => Array(GRID_COLS).fill(null));
+
+// 实体数组
+let towers = [];
+let meteors = [];
+let projectiles = [];
+let particles = [];
+
+let selectedTowerId = null;
+let activeCombos = { fire: false, defense: false, eco: false };
+
+// 初始化 UI
+function initUI() {
+    // 渲染图鉴 (接着组合技面板后面添加)
+    const ency = document.getElementById('zodiac-encyclopedia');
+    ZODIACS.forEach(z => {
+        const card = document.createElement('div');
+        card.className = 'zodiac-card';
+        card.style.borderColor = z.color;
+        card.innerHTML = `
+            <h3>${z.icon} ${z.name} <span>(💰${z.cost})</span></h3>
+            <p><strong>特质：</strong>${z.trait}</p>
+            <p><strong>技能：</strong>${z.skill}</p>`;
+        ency.appendChild(card);
+    });
+
+    // 渲染塔防商店
+    const shop = document.getElementById('tower-shop');
+    ZODIACS.forEach(z => {
+        const btn = document.createElement('div');
+        btn.className = 'tower-btn';
+        btn.innerHTML = `<div class="tower-icon">${z.icon}</div><div class="tower-cost">${z.cost}</div>`;
+        btn.onclick = () => selectTower(z.id, btn);
+        shop.appendChild(btn);
+    });
+}
+
+function selectTower(id, btnElement) {
+    document.querySelectorAll('.tower-btn').forEach(b => b.classList.remove('selected'));
+    if (selectedTowerId === id) { selectedTowerId = null; return; }
+    btnElement.classList.add('selected');
+    selectedTowerId = id;
+}
+
+function startGame() {
+    document.getElementById('intro-screen').classList.add('hidden');
+    document.getElementById('game-screen').classList.remove('hidden');
+    gameState = 'playing';
+    gameLoop();
+}
+
+/** ==============================
+ *  3. 核心机制：网格交互 (放置与替换)
+ *  ============================== */
+canvas.addEventListener('click', (e) => {
+    if (gameState !== 'playing' || selectedTowerId === null) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    if (y < GRID_OFFSET_Y) return; 
+    
+    const col = Math.floor(x / CELL_SIZE);
+    const row = Math.floor((y - GRID_OFFSET_Y) / CELL_SIZE);
+    
+    const towerData = ZODIACS.find(z => z.id === selectedTowerId);
+
+    // 空格子：直接建造
+    if (grid[row][col] === null) {
+        if (coins >= towerData.cost) {
+            coins -= towerData.cost;
+            placeTower(row, col, towerData);
+            updateUI();
+            checkCombos(); 
+        }
+    } 
+    // 已有塔：进行覆盖替换
+    else {
+        const existingTower = grid[row][col];
+        // 如果点的是同一种塔，则不执行替换
+        if (existingTower.data.id === towerData.id) return;
+
+        if (coins >= towerData.cost) {
+            // 替换返还旧塔 50% 的金币
+            coins += Math.floor(existingTower.data.cost / 2);
+            coins -= towerData.cost;
+
+            // 移除旧塔
+            towers = towers.filter(t => t !== existingTower);
+            
+            // 播放销毁旧塔的粒子特效
+            createParticles(col * CELL_SIZE + 50, row * CELL_SIZE + GRID_OFFSET_Y + 50, "#ef4444", 15);
+
+            // 放置新塔
+            placeTower(row, col, towerData);
+            updateUI();
+            checkCombos();
+        }
+    }
+});
+
+function placeTower(row, col, data) {
+    let actualData = data;
+    
+    // 双子座技能：放置时复制旁边的塔
+    if (data.type === 'copy') {
+        const neighbors = [];
+        if(row>0 && grid[row-1][col]) neighbors.push(grid[row-1][col].data);
+        if(row<3 && grid[row+1][col]) neighbors.push(grid[row+1][col].data);
+        if(col>0 && grid[row][col-1]) neighbors.push(grid[row][col-1].data);
+        if(col<3 && grid[row][col+1]) neighbors.push(grid[row][col+1].data);
+        
+        if(neighbors.length > 0) {
+            actualData = neighbors[Math.floor(Math.random() * neighbors.length)];
+            createParticles(col*CELL_SIZE+50, row*CELL_SIZE+GRID_OFFSET_Y+50, actualData.color);
+        }
+    }
+
+    const tower = {
+        row, col, data: actualData,
+        x: col * CELL_SIZE + CELL_SIZE / 2,
+        y: row * CELL_SIZE + GRID_OFFSET_Y + CELL_SIZE / 2,
+        lastAttack: 0,
+        hp: actualData.type === 'wall' ? 1000 : 100 
+    };
+    grid[row][col] = tower;
+    towers.push(tower);
+    createParticles(tower.x, tower.y, "#ffffff", 10);
+}
+
+// 检测组合技 (图搜索)
+function checkCombos() {
+    activeCombos = { fire: false, defense: false, eco: false };
+    
+    function areConnected(id1, id2, id3) {
+        let n1=null, n2=null, n3=null;
+        towers.forEach(t => {
+            if(t.data.id === id1) n1 = t;
+            if(t.data.id === id2) n2 = t;
+            if(t.data.id === id3) n3 = t;
+        });
+        if(!n1 || !n2 || !n3) return false;
+        
+        // 曼哈顿距离判断相邻
+        const isAdj = (a, b) => Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
+        return (isAdj(n1, n2) && isAdj(n2, n3)) || (isAdj(n2, n1) && isAdj(n1, n3)) || (isAdj(n1, n3) && isAdj(n3, n2));
+    }
+
+    // 狮子(1) + 射手(2) + 白羊(0)
+    if (areConnected(1, 2, 0)) activeCombos.fire = true;
+    
+    // 金牛(6) + 巨蟹(3) + 摩羯(8)
+    if (areConnected(6, 3, 8)) activeCombos.defense = true;
+    
+    // 处女(7) + 天秤(10) + 双子(9)
+    if (areConnected(7, 10, 9)) activeCombos.eco = true;
+}
+
+/** ==============================
+ *  4. 游戏实体逻辑 (更新)
+ *  ============================== */
+function spawnMeteor() {
+    const isBoss = Math.random() < (wave * 0.02 + 0.05);
+    const baseSpd = Math.random() * 0.2 + 0.3 + (wave * 0.02);
+
+    meteors.push({
+        x: Math.random() * (canvas.width - 40) + 20,
+        y: -30,
+        radius: isBoss ? 24 : 14,
+        hp: isBoss ? 50 + wave * 15 : 15 + wave * 3,
+        maxHp: isBoss ? 50 + wave * 15 : 15 + wave * 3,
+        speed: baseSpd,
+        baseSpeed: baseSpd,
+        poisoned: 0
+    });
+}
+
+function updateEntities() {
+    // 波数增加 (约10秒一波)
+    if (frameCount > 0 && frameCount % 600 === 0) {
+        wave++;
+    }
+
+    // 陨石生成频率
+    let spawnInterval = Math.max(80, 180 - wave * 10);
+    if (frameCount % spawnInterval === 0) {
+        spawnMeteor();
+    }
+
+    let hasCapricorn = towers.some(t => t.data.type === 'slow');
+    let hasLibra = towers.some(t => t.data.type === 'balance');
+    
+    // 陨石移动
+    for (let i = meteors.length - 1; i >= 0; i--) {
+        let m = meteors[i];
+        
+        let curSpeed = m.baseSpeed;
+        if (hasLibra) curSpeed = 0.3; 
+        if (hasCapricorn) curSpeed *= 0.6; 
+        
+        m.y += curSpeed;
+
+        if (m.poisoned > 0) { m.hp -= 0.1; m.poisoned--; }
+
+        if (m.y > canvas.height) {
+            if (!activeCombos.defense) {
+                hp -= (m.radius > 15 ? 15 : 5);
+            }
+            meteors.splice(i, 1);
+            continue;
+        }
+
+        towers.forEach(t => {
+            if (t.data.type === 'wall' && Math.abs(t.x - m.x) < CELL_SIZE/2 && Math.abs(t.y - m.y) < CELL_SIZE/2) {
+                m.hp -= 10;
+                m.y -= 25; 
+                t.hp -= 5;
+            }
+        });
+
+        if (m.hp <= 0) {
+            createParticles(m.x, m.y, "#a855f7", 20); 
+            coins += (m.radius > 15 ? 20 : 5);
+            meteors.splice(i, 1);
+        }
+    }
+
+    // 塔防技能逻辑
+    const fireRateMod = activeCombos.fire ? 0.3 : 1.0; 
+    
+    towers.forEach((t, index) => {
+        if (t.hp <= 0) {
+            grid[t.row][t.col] = null;
+            towers.splice(index, 1);
+            checkCombos();
+            return;
+        }
+
+        // 经济塔 (处女座)
+        if (t.data.type === 'eco' && frameCount % (activeCombos.eco ? 60 : 180) === 0) {
+            coins += 10;
+            createParticles(t.x, t.y, "#fbbf24", 5);
+        }
+        
+        // 护盾 (巨蟹座)
+        if (t.data.type === 'shield' && frameCount % 300 === 0 && hp < 100) {
+            hp = Math.min(100, hp + 5);
+        }
+
+        // 天蝎毒轨
+        if (t.data.type === 'poison') {
+            meteors.forEach(m => {
+                if (Math.abs(m.x - t.x) < CELL_SIZE / 2) m.poisoned = 60;
+            });
+        }
+
+        // 双鱼黑洞吸附
+        if (t.data.type === 'blackhole') {
+            meteors.forEach(m => {
+                let dx = t.x - m.x; let dy = t.y - m.y;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist < 120) {
+                    m.x += dx * 0.02; m.y += dy * 0.02;
+                    m.hp -= 0.1; 
+                }
+            });
+        }
+
+        // 水瓶推开
+        if (t.data.type === 'push' && frameCount % 120 === 0) {
+            meteors.forEach(m => {
+                let dist = Math.sqrt((t.x-m.x)**2 + (t.y-m.y)**2);
+                if (dist < 150) m.y -= 40;
+            });
+        }
+
+        // 攻击类塔
+        if (frameCount - t.lastAttack > (60 * fireRateMod)) {
+            if (t.data.type === 'shooter') {
+                projectiles.push({x: t.x, y: t.y, vx: 0, vy: -10, type: 'laser', dmg: 20});
+                t.lastAttack = frameCount;
+            }
+            else if (t.data.type === 'homing' && meteors.length > 0) {
+                let target = meteors[0];
+                let angle = Math.atan2(target.y - t.y, target.x - t.x);
+                projectiles.push({x: t.x, y: t.y, vx: Math.cos(angle)*7, vy: Math.sin(angle)*7, type: 'arrow', dmg: 15});
+                t.lastAttack = frameCount;
+            }
+        }
+        
+        // 狮子全屏
+        if (t.data.type === 'aoe' && frameCount - t.lastAttack > (300 * fireRateMod)) {
+            ctx.fillStyle = "rgba(253, 224, 71, 0.4)";
+            ctx.fillRect(0,0,canvas.width,canvas.height);
+            meteors.forEach(m => m.hp -= 30);
+            t.lastAttack = frameCount;
+        }
+    });
+
+    // 投射物更新
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+        let p = projectiles[i];
+        p.x += p.vx; p.y += p.vy;
+        
+        if(p.type === 'laser') {
+            meteors.forEach(m => {
+                if (Math.abs(p.x - m.x) < m.radius && Math.abs(p.y - m.y) < m.radius) m.hp -= p.dmg;
+            });
+        } else {
+            let hit = false;
+            meteors.forEach(m => {
+                if (!hit && Math.hypot(p.x-m.x, p.y-m.y) < m.radius) {
+                    m.hp -= p.dmg; hit = true;
+                }
+            });
+            if (hit) { projectiles.splice(i, 1); continue; }
+        }
+
+        if (p.y < 0 || p.x < 0 || p.x > canvas.width) projectiles.splice(i, 1);
+    }
+
+    // 粒子系统更新
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let pt = particles[i];
+        pt.x += pt.vx; pt.y += pt.vy; pt.life -= 0.05;
+        if (pt.life <= 0) particles.splice(i, 1);
+    }
+}
+
+function createParticles(x, y, color, count=10) {
+    for (let i=0; i<count; i++) {
+        particles.push({
+            x, y,
+            vx: (Math.random() - 0.5) * 6,
+            vy: (Math.random() - 0.5) * 6,
+            life: 1,
+            color
+        });
+    }
+}
+
+/** ==============================
+ *  5. 渲染逻辑
+ *  ============================== */
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 绘制组合技星轨连线 (背景光效)
+    ctx.lineWidth = 4;
+    if (activeCombos.fire || activeCombos.defense || activeCombos.eco) {
+        ctx.beginPath();
+        towers.forEach(t => { ctx.lineTo(t.x, t.y); });
+        ctx.strokeStyle = activeCombos.fire ? "rgba(239, 68, 68, 0.5)" : 
+                          activeCombos.defense ? "rgba(59, 130, 246, 0.5)" : "rgba(34, 197, 94, 0.5)";
+        ctx.stroke();
+    }
+
+    // 绘制网格
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+    ctx.lineWidth = 1;
+    for (let r = 0; r <= GRID_ROWS; r++) {
+        ctx.beginPath(); ctx.moveTo(0, GRID_OFFSET_Y + r * CELL_SIZE); ctx.lineTo(canvas.width, GRID_OFFSET_Y + r * CELL_SIZE); ctx.stroke();
+    }
+    for (let c = 0; c <= GRID_COLS; c++) {
+        ctx.beginPath(); ctx.moveTo(c * CELL_SIZE, GRID_OFFSET_Y); ctx.lineTo(c * CELL_SIZE, canvas.height); ctx.stroke();
+    }
+
+    // 绘制塔
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    towers.forEach(t => {
+        // 光晕
+        ctx.shadowColor = t.data.color;
+        ctx.shadowBlur = 15;
+        ctx.fillStyle = "rgba(30, 41, 59, 0.8)";
+        ctx.beginPath(); ctx.arc(t.x, t.y, 30, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+        
+        ctx.font = "30px Arial";
+        ctx.fillText(t.data.icon, t.x, t.y + 4);
+
+        if (t.data.type === 'wall') {
+            ctx.fillStyle = "red"; ctx.fillRect(t.x - 20, t.y + 25, 40, 4);
+            ctx.fillStyle = "green"; ctx.fillRect(t.x - 20, t.y + 25, 40 * (t.hp/1000), 4);
+        }
+    });
+
+    // 绘制陨石 (暗影)
+    meteors.forEach(m => {
+        ctx.shadowColor = m.poisoned ? "#8b5cf6" : "#000";
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = m.poisoned ? "#4c1d95" : "#1e293b";
+        ctx.beginPath(); ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#a855f7"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.shadowBlur = 0;
+        
+        ctx.fillStyle = "red"; ctx.fillRect(m.x - m.radius, m.y - m.radius - 8, m.radius*2, 4);
+        ctx.fillStyle = "white"; ctx.fillRect(m.x - m.radius, m.y - m.radius - 8, (m.radius*2) * (m.hp/m.maxHp), 4);
+    });
+
+    // 绘制投射物
+    projectiles.forEach(p => {
+        ctx.fillStyle = p.type === 'laser' ? "#ef4444" : "#f97316";
+        if (p.type === 'laser') {
+            ctx.fillRect(p.x - 2, 0, 4, p.y);
+        } else {
+            ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill();
+        }
+    });
+
+    // 绘制烟花粒子
+    particles.forEach(pt => {
+        ctx.globalAlpha = pt.life;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 3, 0, Math.PI*2); ctx.fill();
+        ctx.globalAlpha = 1;
+    });
+}
+
+function updateUI() {
+    document.getElementById('hp-display').innerText = Math.floor(hp);
+    document.getElementById('coin-display').innerText = coins;
+    document.getElementById('wave-ui-display').innerText = wave; 
+    
+    if (hp <= 0 && gameState === 'playing') {
+        gameState = 'gameover';
+        document.getElementById('game-screen').classList.add('hidden');
+        document.getElementById('game-over').classList.remove('hidden');
+        document.getElementById('wave-display').innerText = wave;
+    }
+}
+
+// 主循环
+function gameLoop() {
+    if (gameState !== 'playing') return;
+    frameCount++;
+    updateEntities();
+    draw();
+    updateUI();
+    requestAnimationFrame(gameLoop);
+}
+
+// 启动初始化
+initUI();
+
+</script>
+</body>
+</html>
